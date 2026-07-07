@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}C2 Chicken{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Bricolage Grotesque"', 'system-ui', 'sans-serif'],
+            body: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            ember:  '#D7263D',   // signature red
+            charcoal: '#1A1614', // near-black warm
+            cream:  '#FBF6EE',   // background
+            butter: '#F4C95D',   // accent / highlights
+            leaf:   '#2E7D4F',   // success / available
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background: #FBF6EE; color: #1A1614; }
+    .font-display { font-family: 'Bricolage Grotesque', system-ui, sans-serif; }
+    /* hide number-input spinners */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  </style>
+  {% block head %}{% endblock %}
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <header class="sticky top-0 z-40 bg-charcoal text-cream border-b-4 border-ember">
+    <div class="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between">
+      <a href="{{ url_for('menu') }}" class="flex items-baseline gap-1">
+        <span class="font-display font-extrabold text-2xl tracking-tight">C2</span>
+        <span class="font-display font-semibold text-2xl text-butter tracking-tight">Chicken</span>
+      </a>
+      <div class="flex items-center gap-3 text-sm">
+        <span class="hidden sm:inline text-cream/60">Ramapuram, Chennai</span>
+        {% block header_actions %}{% endblock %}
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full">
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        <div class="max-w-3xl mx-auto px-4 pt-4">
+          {% for m in messages %}
+            <div class="bg-ember/10 border border-ember/30 text-ember rounded-xl px-4 py-3 text-sm">{{ m }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="bg-charcoal text-cream/60 text-xs text-center py-6 mt-12">
+    <p class="font-display text-cream text-sm mb-1">C2 Chicken · Ramapuram, near SRM College</p>
+    <p>Hot food, fast delivery. © 2026</p>
+  </footer>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Menu · C2 Chicken{% endblock %}
+
+{% block header_actions %}
+  <button id="cartToggle" class="relative bg-ember text-cream font-semibold rounded-full px-4 py-2 text-sm">
+    Cart
+    <span id="cartBadge" class="hidden absolute -top-2 -right-2 bg-butter text-charcoal text-xs font-bold rounded-full h-5 min-w-5 px-1 flex items-center justify-center">0</span>
+  </button>
+{% endblock %}
+
+{% block content %}
+<section class="bg-charcoal text-cream">
+  <div class="max-w-3xl mx-auto px-4 py-10">
+    <p class="text-butter font-semibold text-sm uppercase tracking-widest mb-2">Order online · Ramapuram</p>
+    <h1 class="font-display font-extrabold text-4xl sm:text-5xl leading-none mb-3">
+      Fried right.<br>Delivered hot.
+    </h1>
+    <p class="text-cream/70 max-w-md">Pick your favourites and we'll send a rider over the moment you check out.</p>
+  </div>
+</section>
+
+<div class="max-w-3xl mx-auto px-4 py-8 space-y-10">
+  {% for category, items in grouped.items() %}
+  <section data-category>
+    <div class="flex items-center gap-3 mb-4">
+      <h2 class="font-display font-bold text-2xl">{{ category }}</h2>
+      <span class="h-px flex-1 bg-charcoal/15"></span>
+    </div>
+    <div class="grid gap-3">
+      {% for it in items %}
+      <article class="bg-white rounded-2xl p-4 flex items-center justify-between shadow-sm border border-charcoal/5">
+        <div class="pr-3">
+          <h3 class="font-semibold leading-tight">{{ it["name"] }}</h3>
+          <p class="text-ember font-display font-bold mt-1">₹{{ it["price"] | rupees }}</p>
+        </div>
+        <button
+          class="add-btn shrink-0 bg-charcoal text-cream font-semibold rounded-xl px-4 py-2 text-sm hover:bg-ember transition-colors"
+          data-id="{{ it['id'] }}"
+          data-name="{{ it['name'] }}"
+          data-price="{{ it['price'] }}">
+          Add
+        </button>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+
+<!-- Cart drawer -->
+<div id="cartOverlay" class="hidden fixed inset-0 bg-charcoal/50 z-40"></div>
+<aside id="cartDrawer"
+       class="fixed top-0 right-0 z-50 h-full w-full sm:w-96 bg-cream shadow-2xl translate-x-full transition-transform duration-300 flex flex-col">
+  <div class="flex items-center justify-between px-5 h-16 bg-charcoal text-cream">
+    <h2 class="font-display font-bold text-xl">Your order</h2>
+    <button id="cartClose" class="text-cream/70 hover:text-cream text-2xl leading-none">&times;</button>
+  </div>
+
+  <div id="cartItems" class="flex-1 overflow-y-auto px-5 py-4 space-y-3"></div>
+
+  <div id="cartEmpty" class="flex-1 flex flex-col items-center justify-center text-center px-8 text-charcoal/50">
+    <p class="font-display text-lg text-charcoal mb-1">Nothing here yet</p>
+    <p class="text-sm">Add a few items and they'll show up here.</p>
+  </div>
+
+  <div class="border-t border-charcoal/10 px-5 py-4 bg-white">
+    <div class="flex justify-between font-display font-bold text-lg mb-3">
+      <span>Subtotal</span>
+      <span>₹<span id="cartTotal">0.00</span></span>
+    </div>
+    <p class="text-xs text-charcoal/50 mb-3">Delivery fee calculated at checkout.</p>
+    <a id="checkoutBtn" href="{{ url_for('checkout') }}"
+       class="block text-center bg-ember text-cream font-semibold rounded-xl py-3 pointer-events-none opacity-40">
+      Go to checkout
+    </a>
+  </div>
+</aside>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const CART_KEY = 'c2_cart';
+  const fmt = p => (p / 100).toFixed(2);
+  const loadCart = () => { try { return JSON.parse(localStorage.getItem(CART_KEY)) || {}; } catch { return {}; } };
+  const saveCart = c => localStorage.setItem(CART_KEY, JSON.stringify(c));
+
+  let cart = loadCart();
+
+  const els = {
+    badge: document.getElementById('cartBadge'),
+    items: document.getElementById('cartItems'),
+    empty: document.getElementById('cartEmpty'),
+    total: document.getElementById('cartTotal'),
+    checkout: document.getElementById('checkoutBtn'),
+    drawer: document.getElementById('cartDrawer'),
+    overlay: document.getElementById('cartOverlay'),
+  };
+
+  function render() {
+    const ids = Object.keys(cart);
+    let count = 0, total = 0;
+    els.items.innerHTML = '';
+
+    ids.forEach(id => {
+      const it = cart[id];
+      count += it.qty;
+      total += it.qty * it.price;
+      const row = document.createElement('div');
+      row.className = 'bg-white rounded-xl p-3 flex items-center justify-between border border-charcoal/5';
+      row.innerHTML = `
+        <div class="pr-2 min-w-0">
+          <p class="font-semibold text-sm truncate">${it.name}</p>
+          <p class="text-ember text-sm font-display font-bold">₹${fmt(it.price)}</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button data-dec="${id}" class="h-7 w-7 rounded-full bg-charcoal/10 font-bold">−</button>
+          <span class="w-5 text-center font-semibold">${it.qty}</span>
+          <button data-inc="${id}" class="h-7 w-7 rounded-full bg-charcoal text-cream font-bold">+</button>
+        </div>`;
+      els.items.appendChild(row);
+    });
+
+    els.total.textContent = fmt(total);
+
+    if (count > 0) {
+      els.badge.textContent = count;
+      els.badge.classList.remove('hidden');
+      els.empty.classList.add('hidden');
+      els.items.classList.remove('hidden');
+      els.checkout.classList.remove('pointer-events-none', 'opacity-40');
+    } else {
+      els.badge.classList.add('hidden');
+      els.empty.classList.remove('hidden');
+      els.items.classList.add('hidden');
+      els.checkout.classList.add('pointer-events-none', 'opacity-40');
+    }
+    saveCart(cart);
+  }
+
+  function addItem(id, name, price) {
+    if (cart[id]) cart[id].qty += 1;
+    else cart[id] = { name, price, qty: 1 };
+    render();
+  }
+  function changeQty(id, delta) {
+    if (!cart[id]) return;
+    cart[id].qty += delta;
+    if (cart[id].qty <= 0) delete cart[id];
+    render();
+  }
+
+  document.querySelectorAll('.add-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      addItem(btn.dataset.id, btn.dataset.name, parseInt(btn.dataset.price, 10));
+      openDrawer();
+    });
+  });
+  els.items.addEventListener('click', e => {
+    const inc = e.target.dataset.inc, dec = e.target.dataset.dec;
+    if (inc) changeQty(inc, +1);
+    if (dec) changeQty(dec, -1);
+  });
+
+  const openDrawer = () => { els.drawer.classList.remove('translate-x-full'); els.overlay.classList.remove('hidden'); };
+  const closeDrawer = () => { els.drawer.classList.add('translate-x-full'); els.overlay.classList.add('hidden'); };
+  document.getElementById('cartToggle').addEventListener('click', openDrawer);
+  document.getElementById('cartClose').addEventListener('click', closeDrawer);
+  els.overlay.addEventListener('click', closeDrawer);
+
+  render();
+</script>
+{% endblock %}

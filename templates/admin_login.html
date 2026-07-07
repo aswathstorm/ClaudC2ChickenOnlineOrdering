@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Admin login · C2 Chicken{% endblock %}
+
+{% block content %}
+<div class="max-w-sm mx-auto px-4 py-16">
+  <h1 class="font-display font-extrabold text-2xl mb-6 text-center">Staff login</h1>
+  <form method="post" class="bg-white rounded-2xl border border-charcoal/5 p-5 space-y-4">
+    <div>
+      <label class="block text-sm font-semibold mb-1">Password</label>
+      <input type="password" name="password" autofocus
+             class="w-full rounded-xl border border-charcoal/15 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-ember/40" />
+    </div>
+    <button type="submit" class="w-full bg-ember text-cream font-semibold rounded-xl py-3">Sign in</button>
+  </form>
+</div>
+{% endblock %}

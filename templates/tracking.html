@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+{% block title %}Order #{{ order["id"] }} · C2 Chicken{% endblock %}
+
+{% block head %}
+{% if GMAPS_KEY %}
+<script async defer
+  src="https://maps.googleapis.com/maps/api/js?key={{ GMAPS_KEY }}&callback=initTrackMap&loading=async"></script>
+{% endif %}
+{% endblock %}
+
+{% set status_styles = {
+  'PENDING':         ('bg-charcoal/10 text-charcoal', 'Order received'),
+  'PLACED':          ('bg-butter/30 text-charcoal', 'Order placed'),
+  'DISPATCHED':      ('bg-leaf/15 text-leaf', 'Rider dispatched'),
+  'DISPATCH_FAILED': ('bg-ember/10 text-ember', 'Arranging a rider'),
+  'DELIVERED':       ('bg-leaf/15 text-leaf', 'Delivered'),
+  'CANCELLED':       ('bg-ember/10 text-ember', 'Cancelled'),
+} %}
+{% set style, label = status_styles.get(order["status"], ('bg-charcoal/10 text-charcoal', order["status"])) %}
+
+{% block content %}
+<div class="max-w-xl mx-auto px-4 py-10">
+  <div class="text-center mb-8">
+    <div class="inline-flex h-16 w-16 rounded-full bg-leaf/15 items-center justify-center mb-4">
+      <span class="text-leaf text-3xl">✓</span>
+    </div>
+    <h1 class="font-display font-extrabold text-3xl">Thanks, {{ order["customer_name"] }}!</h1>
+    <p class="text-charcoal/60 mt-1">Order <span class="font-semibold">#{{ order["id"] }}</span> is confirmed.</p>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-charcoal/5 p-5 mb-5">
+    <div class="flex items-center justify-between mb-1">
+      <span class="font-display font-bold text-lg">Status</span>
+      <span id="statusPill" class="rounded-full px-3 py-1 text-sm font-semibold {{ style }}">{{ label }}</span>
+    </div>
+    <p id="etaLine" class="text-sm text-leaf font-semibold mb-4 {{ '' if order['eta_text'] else 'hidden' }}">
+      Estimated arrival {{ order["eta_text"] or "" }}
+    </p>
+
+    <!-- Live status timeline -->
+    <ol id="timeline" class="space-y-3 mb-4">
+      <li class="flex items-center gap-3" data-step="received">
+        <span class="step-dot h-3 w-3 rounded-full bg-charcoal/20"></span>
+        <span class="text-sm">Order received</span>
+      </li>
+      <li class="flex items-center gap-3" data-step="assigned">
+        <span class="step-dot h-3 w-3 rounded-full bg-charcoal/20"></span>
+        <span class="text-sm">Rider assigned</span>
+      </li>
+      <li class="flex items-center gap-3" data-step="otw">
+        <span class="step-dot h-3 w-3 rounded-full bg-charcoal/20"></span>
+        <span class="text-sm">On the way</span>
+      </li>
+      <li class="flex items-center gap-3" data-step="delivered">
+        <span class="step-dot h-3 w-3 rounded-full bg-charcoal/20"></span>
+        <span class="text-sm">Delivered</span>
+      </li>
+    </ol>
+
+    <!-- Courier info (shown when a rider is assigned) -->
+    <div id="courierBox" class="hidden bg-cream rounded-xl p-3 mb-4 text-sm">
+      <p class="font-semibold" id="courierName"></p>
+      <a id="courierPhone" href="#" class="text-ember font-semibold"></a>
+    </div>
+
+    <div id="trackWrap" class="{{ '' if order['borzo_tracking_url'] else 'hidden' }}">
+      <a id="trackLink" href="{{ order['borzo_tracking_url'] or '#' }}" target="_blank" rel="noopener"
+         class="block text-center bg-charcoal text-cream font-semibold rounded-xl py-3 mb-3 hover:bg-ember transition-colors">
+        Open Borzo live tracking
+      </a>
+    </div>
+
+    {% if GMAPS_KEY %}
+    <div class="rounded-xl overflow-hidden border border-charcoal/10">
+      <div id="liveMap" class="w-full h-72 bg-charcoal/5"></div>
+    </div>
+    <p class="text-xs text-charcoal/50 mt-2">
+      <span class="inline-block h-2 w-2 rounded-full bg-ember"></span> Restaurant
+      &nbsp;·&nbsp;
+      <span class="inline-block h-2 w-2 rounded-full bg-leaf"></span> Your location
+      &nbsp;·&nbsp;
+      <span class="inline-block h-2 w-2 rounded-full bg-charcoal"></span> Rider
+    </p>
+    {% endif %}
+
+    {% if order["status"] == 'DISPATCH_FAILED' %}
+      <p id="failNote" class="text-sm text-charcoal/70">We've got your order and are arranging a rider manually. We'll call you on
+        {{ order["customer_phone"] }} if we need anything.</p>
+    {% endif %}
+  </div>
+
+  <div class="bg-white rounded-2xl border border-charcoal/5 p-5">
+    <h2 class="font-display font-bold text-lg mb-3">Summary</h2>
+    <div class="space-y-2 text-sm">
+      {% for it in items %}
+        <div class="flex justify-between">
+          <span>{{ it["qty"] }} × {{ it["name"] }}</span>
+          <span>₹{{ (it["price"] * it["qty"]) | rupees }}</span>
+        </div>
+      {% endfor %}
+    </div>
+    <div class="border-t border-charcoal/10 mt-4 pt-3 space-y-1 text-sm">
+      <div class="flex justify-between"><span>Delivery</span><span>₹{{ order["delivery_fee"] | rupees }}</span></div>
+      <div class="flex justify-between font-display font-bold text-base pt-1">
+        <span>Total</span><span>₹{{ order["total_price"] | rupees }}</span>
+      </div>
+    </div>
+    <div class="border-t border-charcoal/10 mt-4 pt-3 text-sm text-charcoal/60">
+      <p class="font-semibold text-charcoal">Delivering to</p>
+      <p>{{ order["customer_address"] }}</p>
+    </div>
+  </div>
+
+  <div class="text-center mt-8">
+    <a href="{{ url_for('menu') }}" class="text-ember font-semibold hover:underline">Order something else</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const STATUS_URL = "{{ url_for('api_order_status', order_id=order['id']) }}";
+
+  // Which timeline steps are "done" for a given friendly label.
+  const STEPS = ['received', 'assigned', 'otw', 'delivered'];
+  const LABEL_TO_STEP = {
+    'Order received': 'received',
+    'Finding a rider': 'received',
+    'Rider assigned': 'assigned',
+    'Rider at restaurant': 'assigned',
+    'Rider on the way': 'otw',
+    'Rider arriving': 'otw',
+    'Delivered': 'delivered',
+  };
+
+  function paintTimeline(label) {
+    const reached = LABEL_TO_STEP[label] || 'received';
+    const idx = STEPS.indexOf(reached);
+    STEPS.forEach((step, i) => {
+      const dot = document.querySelector(`[data-step="${step}"] .step-dot`);
+      if (!dot) return;
+      dot.classList.toggle('bg-leaf', i <= idx);
+      dot.classList.toggle('bg-charcoal/20', i > idx);
+    });
+  }
+
+  function applyStatus(d) {
+    if (!d || !d.ok) return;
+    const pill = document.getElementById('statusPill');
+    if (d.label) { pill.textContent = d.label; paintTimeline(d.label); }
+
+    if (d.eta_text) {
+      const el = document.getElementById('etaLine');
+      el.textContent = 'Estimated arrival ' + d.eta_text;
+      el.classList.remove('hidden');
+    }
+
+    if (d.tracking_url) {
+      const wrap = document.getElementById('trackWrap');
+      wrap.classList.remove('hidden');
+      const link = document.getElementById('trackLink');
+      if (link.href !== d.tracking_url) link.href = d.tracking_url;
+    }
+
+    if (d.courier && d.courier.lat && d.courier.lng) {
+      updateRider(parseFloat(d.courier.lat), parseFloat(d.courier.lng));
+    }
+
+    if (d.courier) {
+      const box = document.getElementById('courierBox');
+      box.classList.remove('hidden');
+      document.getElementById('courierName').textContent =
+        (d.courier.name || 'Your rider') + ' is handling your delivery';
+      const ph = document.getElementById('courierPhone');
+      if (d.courier.phone) { ph.textContent = 'Call ' + d.courier.phone; ph.href = 'tel:' + d.courier.phone; }
+    }
+
+    // Stop polling once we reach a terminal state.
+    if (d.label === 'Delivered' || d.label === 'Cancelled') {
+      clearInterval(timer);
+    }
+  }
+
+  async function poll() {
+    try {
+      const res = await fetch(STATUS_URL);
+      applyStatus(await res.json());
+    } catch (_) { /* keep the last known state on a hiccup */ }
+  }
+
+  // ---- Live map: restaurant + customer + rider ----
+  const SHOP = { lat: {{ SHOP_LAT }}, lng: {{ SHOP_LNG }} };
+  const DROP = {
+    lat: {{ order['delivery_lat'] if order['delivery_lat'] is not none else 'null' }},
+    lng: {{ order['delivery_lng'] if order['delivery_lng'] is not none else 'null' }},
+  };
+  let liveMap, shopMarker, dropMarker, riderMarker;
+
+  function dot(color) {
+    return {
+      path: google.maps.SymbolPath.CIRCLE, scale: 8,
+      fillColor: color, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2,
+    };
+  }
+
+  window.initTrackMap = function () {
+    if (!document.getElementById('liveMap')) return;
+    liveMap = new google.maps.Map(document.getElementById('liveMap'), {
+      center: SHOP, zoom: 14, disableDefaultUI: true, zoomControl: true,
+    });
+    shopMarker = new google.maps.Marker({ position: SHOP, map: liveMap, title: 'C2 Chicken', icon: dot('#D7263D') });
+    if (DROP.lat && DROP.lng) {
+      dropMarker = new google.maps.Marker({ position: DROP, map: liveMap, title: 'Delivery location', icon: dot('#2E7D4F') });
+      const b = new google.maps.LatLngBounds();
+      b.extend(SHOP); b.extend(DROP); liveMap.fitBounds(b, 60);
+    }
+  };
+
+  function updateRider(lat, lng) {
+    if (!liveMap) return;
+    const pos = { lat, lng };
+    if (!riderMarker) {
+      riderMarker = new google.maps.Marker({ position: pos, map: liveMap, title: 'Rider', icon: dot('#1A1614') });
+    } else {
+      riderMarker.setPosition(pos);
+    }
+    const b = new google.maps.LatLngBounds();
+    b.extend(SHOP); if (DROP.lat) b.extend(DROP); b.extend(pos);
+    liveMap.fitBounds(b, 60);
+  }
+
+  // Initial paint from server-rendered label, then poll every 20s.
+  paintTimeline(document.getElementById('statusPill').textContent.trim());
+  const timer = setInterval(poll, 20000);
+  poll();
+</script>
+{% endblock %}

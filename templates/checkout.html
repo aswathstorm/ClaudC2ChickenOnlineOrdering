@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}Checkout · C2 Chicken{% endblock %}
+
+{% block head %}
+{% if GMAPS_KEY %}
+<script async defer
+  src="https://maps.googleapis.com/maps/api/js?key={{ GMAPS_KEY }}&libraries=places&callback=initC2Map&loading=async"></script>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto px-4 py-8">
+  <a href="{{ url_for('menu') }}" class="text-sm text-charcoal/60 hover:text-ember">&larr; Back to menu</a>
+  <h1 class="font-display font-extrabold text-3xl mt-2 mb-6">Checkout</h1>
+
+  <!-- Order summary -->
+  <section class="bg-white rounded-2xl border border-charcoal/5 p-5 mb-6">
+    <h2 class="font-display font-bold text-lg mb-3">Your order</h2>
+    <div id="summaryItems" class="space-y-2 text-sm"></div>
+    <div class="border-t border-charcoal/10 mt-4 pt-3 space-y-1 text-sm">
+      <div class="flex justify-between"><span>Items</span><span>₹<span id="sumItems">0.00</span></span></div>
+      <div class="flex justify-between"><span>Delivery</span><span id="sumDelivery" class="text-charcoal/50">— calculate below</span></div>
+      <div class="flex justify-between" id="etaRow" style="display:none"><span>Est. arrival</span><span id="sumEta" class="text-leaf font-semibold"></span></div>
+      <div class="flex justify-between font-display font-bold text-base pt-1"><span>Total</span><span>₹<span id="sumTotal">0.00</span></span></div>
+    </div>
+  </section>
+
+  <!-- Details -->
+  <section class="bg-white rounded-2xl border border-charcoal/5 p-5 space-y-4">
+    <h2 class="font-display font-bold text-lg">Delivery details</h2>
+
+    <div>
+      <label class="block text-sm font-semibold mb-1">Name</label>
+      <input id="name" type="text" autocomplete="name"
+             class="w-full rounded-xl border border-charcoal/15 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-ember/40" />
+    </div>
+    <div>
+      <label class="block text-sm font-semibold mb-1">Phone</label>
+      <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+91…"
+             class="w-full rounded-xl border border-charcoal/15 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-ember/40" />
+    </div>
+    <div>
+      <label class="block text-sm font-semibold mb-1">Delivery address</label>
+      <textarea id="address" rows="2" autocomplete="street-address"
+                placeholder="House / flat, street, area, landmark, pincode"
+                class="w-full rounded-xl border border-charcoal/15 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-ember/40"></textarea>
+    </div>
+
+    {% if GMAPS_KEY %}
+    <div>
+      <label class="block text-sm font-semibold mb-1">Pin your exact location</label>
+      <p class="text-xs text-charcoal/50 mb-2">Drag the pin to your gate/door so the rider reaches the right spot.</p>
+      <div id="map" class="w-full h-60 rounded-xl border border-charcoal/15 bg-charcoal/5"></div>
+      <button type="button" id="useLocBtn" class="mt-2 text-sm text-ember font-semibold">Use my current location</button>
+      <input type="hidden" id="lat"><input type="hidden" id="lng">
+    </div>
+    {% else %}
+    <p class="text-xs text-charcoal/50 rounded-xl bg-butter/20 px-3 py-2">
+      Map pin disabled — set GOOGLE_MAPS_API_KEY to let customers mark their exact spot.
+    </p>
+    {% endif %}
+
+    <button id="calcBtn"
+            class="w-full border-2 border-charcoal text-charcoal font-semibold rounded-xl py-3 hover:bg-charcoal hover:text-cream transition-colors">
+      Calculate delivery
+    </button>
+
+    <p id="msg" class="hidden text-sm rounded-xl px-4 py-3"></p>
+
+    <button id="placeBtn"
+            class="w-full bg-ember text-cream font-semibold rounded-xl py-3 opacity-40 pointer-events-none">
+      Place order
+    </button>
+    <p class="text-xs text-charcoal/50 text-center">A delivery rider is dispatched automatically once you place the order.</p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const CART_KEY = 'c2_cart';
+  const fmt = p => (p / 100).toFixed(2);
+  const cart = (() => { try { return JSON.parse(localStorage.getItem(CART_KEY)) || {}; } catch { return {}; } })();
+
+  let itemsTotal = 0, deliveryFee = null;
+  const $ = id => document.getElementById(id);
+  let pinLat = null, pinLng = null;
+
+  function getCoords() {
+    return { lat: pinLat, lng: pinLng };
+  }
+
+  function renderSummary() {
+    const wrap = $('summaryItems');
+    const ids = Object.keys(cart);
+    if (!ids.length) {
+      window.location.href = "{{ url_for('menu') }}";
+      return;
+    }
+    wrap.innerHTML = '';
+    ids.forEach(id => {
+      const it = cart[id];
+      itemsTotal += it.qty * it.price;
+      const row = document.createElement('div');
+      row.className = 'flex justify-between';
+      row.innerHTML = `<span>${it.qty} × ${it.name}</span><span>₹${fmt(it.qty * it.price)}</span>`;
+      wrap.appendChild(row);
+    });
+    $('sumItems').textContent = fmt(itemsTotal);
+    $('sumTotal').textContent = fmt(itemsTotal);
+  }
+
+  function showMsg(text, kind) {
+    const el = $('msg');
+    el.textContent = text;
+    el.className = 'text-sm rounded-xl px-4 py-3 ' +
+      (kind === 'error' ? 'bg-ember/10 text-ember border border-ember/30'
+                        : 'bg-leaf/10 text-leaf border border-leaf/30');
+    el.classList.remove('hidden');
+  }
+
+  async function calcDelivery() {
+    const address = $('address').value.trim();
+    const phone = $('phone').value.trim();
+    if (!address) { showMsg('Please enter your delivery address first.', 'error'); return; }
+    $('calcBtn').textContent = 'Calculating…';
+    $('calcBtn').disabled = true;
+    try {
+      const res = await fetch("{{ url_for('api_quote') }}", {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ address, phone, ...getCoords() }),
+      });
+      const data = await res.json();
+      if (!data.ok) { showMsg(data.error || 'Could not calculate delivery.', 'error'); return; }
+      deliveryFee = data.delivery_fee_paise;
+      $('sumDelivery').textContent = '₹' + fmt(deliveryFee);
+      $('sumDelivery').classList.remove('text-charcoal/50');
+      $('sumTotal').textContent = fmt(itemsTotal + deliveryFee);
+      if (data.eta_text) {
+        $('sumEta').textContent = data.eta_text;
+        $('etaRow').style.display = 'flex';
+      }
+      showMsg(data.estimated ? 'Estimated delivery fee applied.' : 'Delivery fee confirmed.', 'ok');
+      $('placeBtn').classList.remove('opacity-40', 'pointer-events-none');
+    } catch {
+      showMsg('Network error. Please try again.', 'error');
+    } finally {
+      $('calcBtn').textContent = 'Recalculate delivery';
+      $('calcBtn').disabled = false;
+    }
+  }
+
+  async function placeOrder() {
+    const name = $('name').value.trim();
+    const phone = $('phone').value.trim();
+    const address = $('address').value.trim();
+    if (!name || !phone || !address) { showMsg('Please fill in name, phone and address.', 'error'); return; }
+    if (deliveryFee === null) { showMsg('Please calculate delivery first.', 'error'); return; }
+
+    const items = Object.keys(cart).map(id => ({ id: parseInt(id, 10), qty: cart[id].qty }));
+    $('placeBtn').textContent = 'Placing order…';
+    $('placeBtn').classList.add('pointer-events-none');
+    try {
+      const res = await fetch("{{ url_for('api_order') }}", {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone, address, items, delivery_fee_paise: deliveryFee, ...getCoords() }),
+      });
+      const data = await res.json();
+      if (!data.ok) { showMsg(data.error || 'Could not place order.', 'error'); $('placeBtn').textContent = 'Place order'; $('placeBtn').classList.remove('pointer-events-none'); return; }
+      localStorage.removeItem(CART_KEY);
+      window.location.href = data.redirect;
+    } catch {
+      showMsg('Network error. Please try again.', 'error');
+      $('placeBtn').textContent = 'Place order';
+      $('placeBtn').classList.remove('pointer-events-none');
+    }
+  }
+
+  $('calcBtn').addEventListener('click', calcDelivery);
+  $('placeBtn').addEventListener('click', placeOrder);
+  renderSummary();
+
+  // ---- Google Maps: draggable delivery pin + address autocomplete ----
+  const SHOP = { lat: {{ SHOP_LAT }}, lng: {{ SHOP_LNG }} };
+  let map, marker, geocoder;
+
+  function setPin(lat, lng, reverse) {
+    pinLat = +lat.toFixed(6); pinLng = +lng.toFixed(6);
+    $('lat').value = pinLat; $('lng').value = pinLng;
+    if (marker) marker.setPosition({ lat, lng });
+    if (map) map.panTo({ lat, lng });
+    // A moved pin invalidates the previous delivery quote.
+    deliveryFee = null;
+    $('placeBtn').classList.add('opacity-40', 'pointer-events-none');
+    if (reverse && geocoder) {
+      geocoder.geocode({ location: { lat, lng } }, (res, status) => {
+        if (status === 'OK' && res[0] && !$('address').value.trim()) {
+          $('address').value = res[0].formatted_address;
+        }
+      });
+    }
+  }
+
+  window.initC2Map = function () {
+    geocoder = new google.maps.Geocoder();
+    // Start centered near the shop; customer drags to their spot.
+    const start = SHOP;
+    map = new google.maps.Map($('map'), {
+      center: start, zoom: 14, disableDefaultUI: true, zoomControl: true,
+    });
+    marker = new google.maps.Marker({
+      position: start, map, draggable: true, title: 'Drag to your location',
+    });
+    marker.addListener('dragend', e => setPin(e.latLng.lat(), e.latLng.lng(), true));
+    map.addListener('click', e => setPin(e.latLng.lat(), e.latLng.lng(), true));
+
+    // Places autocomplete on the address box, biased to Chennai.
+    const ac = new google.maps.places.Autocomplete($('address'), {
+      componentRestrictions: { country: 'in' },
+      fields: ['formatted_address', 'geometry'],
+    });
+    ac.addListener('place_changed', () => {
+      const p = ac.getPlace();
+      if (p.geometry && p.geometry.location) {
+        const loc = p.geometry.location;
+        map.setZoom(17);
+        setPin(loc.lat(), loc.lng(), false);
+        if (p.formatted_address) $('address').value = p.formatted_address;
+      }
+    });
+
+    $('useLocBtn')?.addEventListener('click', () => {
+      if (!navigator.geolocation) { showMsg('Location not supported on this device.', 'error'); return; }
+      navigator.geolocation.getCurrentPosition(
+        pos => { map.setZoom(17); setPin(pos.coords.latitude, pos.coords.longitude, true); },
+        () => showMsg('Could not get your location. Drag the pin instead.', 'error')
+      );
+    });
+  };
+</script>
+{% endblock %}
